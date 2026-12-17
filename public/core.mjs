@@ -5,8 +5,9 @@ export const MAX_STATE=3_000_000;
 const isString=(x)=>typeof x==='string';
 export function sourceFor(name,path=''){
   const value=(path+'/'+name).toLowerCase().replaceAll('\\','/');
-  if(/(^|\/)(\.git|\.obsidian|node_modules|credentials?|cache|auth|mcp)(\/|$)/.test(value)||/(secret|credential|oauth|auth[._-]|token|settings|config|package(?:-lock)?\.json|\.env)/.test(name.toLowerCase()))return null;
+  if(/(^|\/)(\.git|\.obsidian|node_modules|credentials?|cache|auth|mcp)(\/|$)/.test(value)||/(cookie|password|secret|credential|oauth|auth[._-]|token|settings|config|package(?:-lock)?\.json|\.env)/.test(name.toLowerCase()))return null;
   if(!/\.(jsonl|json|md|txt)$/i.test(name))return null;
+  if(/freebuff/.test(value))return "Freebuff";
   if(/chatgpt|conversations\.json$/.test(value))return 'ChatGPT';
   if(/antigravity|\.gemini|gemini-cli/.test(value))return 'Antigravity / Gemini';
   if(/codex|rollout-/.test(value))return 'Codex';
@@ -17,26 +18,43 @@ export function sourceFor(name,path=''){
 export function parseConversation(text,id,source,name){
   if(!isString(text)||text.length>MAX_FILE)throw Error('Dosya boyutu sınırı aşıldı.');
   const opts={id,source,filePath:name,fileName:name};
-  let maybe=null;
-  const sample=text.slice(0,64_000);
-  const kind=detectKind(sample);
-  if(kind) maybe=parseDetectedTranscript(kind,text,opts);
-  if(!maybe&&source==='Antigravity / Gemini')maybe=parseAntigravityTranscript(text,opts);
-  let list=maybe?.messages??[];
-  if(!list.length&&/\.json$/i.test(name)){
-    try{
-      const e=JSON.parse(text);
-      if(Array.isArray(e?.messages))list=e.messages.flatMap((m)=>{
-        const role=m?.role??m?.info?.role;
-        const content=typeof m?.content==='string'?m.content:(Array.isArray(m?.parts)?m.parts.filter(p=>p?.type==='text'&&isString(p.text)).map(p=>p.text).join('\n'):'');
-        return isString(role)&&content?[{role,content}]:[];
-      });
-    }catch{}
+  let list=[],meta={},title;
+  if(/\.jsonl$/i.test(name)){
+    const rows=text.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>JSON.parse(x));
+    const session=rows.find(x=>x?.type==='session_meta')?.payload;
+    const claude=rows.find(x=>x?.sessionId&&x.message?.role);
+    if(session||claude){
+      source=session?'Codex':'Claude Code';
+      meta=metadata(session?.id??claude?.sessionId,session?.timestamp??claude?.timestamp);
+      for(const row of rows){
+        const m=session?(row?.type==='response_item'&&row.payload?.type==='message'?row.payload:null):row?.message;
+        if(m&&!row.isMeta&&!row.isSidechain)
+          list.push(message(m.role,m.content,row.timestamp));
+      }
+    }
+  }
+  if(/\.json$/i.test(name)){
+    const e=JSON.parse(text);
+    if(Array.isArray(e?.messages)){
+      const gemini=e.messages.some(m=>m?.type==='gemini');
+      if(gemini)source='Gemini CLI';
+      else if(e.info?.id&&e.messages.some(m=>m?.info?.role))source='OpenCode';
+      meta=metadata(e.info?.id??e.sessionId??e.id,e.info?.time?.created??e.startTime??e.timestamp);
+      title=e.info?.title??e.title;
+      list=e.messages.map(m=>message(m?.role??m?.info?.role??(gemini&&m?.type==='gemini'?'assistant':m?.type),
+        m?.content??m?.parts,m?.timestamp??m?.info?.time?.created));
+    }
+  }
+  if(!list.some(m=>m.content)&&!meta.originalId){
+    const kind=detectKind(text.slice(0,64000));
+    let parsed=kind&&parseDetectedTranscript(kind,text,opts);
+    if(!parsed&&source==='Antigravity / Gemini')parsed=parseAntigravityTranscript(text,opts);
+    list=parsed?.messages??[];title=parsed?.title;
   }
   if(!list.length&&/\.(md|txt)$/i.test(name)&&text.trim())list=[{role:'note',content:text}];
-  const messages=list.filter(x=>['user','assistant','note'].includes(x?.role)&&isString(x?.content)&&x.content.trim()).map(x=>({role:x.role,content:x.content}));
+  const messages=list.filter(x=>['user','assistant','note'].includes(x?.role)&&isString(x?.content)&&x.content.trim()).map(x=>({role:x.role,content:x.content,...stamp(x.timestamp)}));
   if(!messages.length)throw Error('Desteklenen sohbet mesajı bulunamadı. Açık metin dışa aktarımı seç.');
-  return {id,title:(maybe?.title||name.replace(/\.[^.]+$/,'')).slice(0,180),source,messages};
+  return {id,...meta,title:(isString(title)&&title||name.replace(/\.[^.]+$/,'')).slice(0,180),source,messages};
 }
 export async function digest(text){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.encode(text))),b=>b.toString(16).padStart(2,'0')).join('');}
 const b64=(a)=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
@@ -66,7 +84,7 @@ export function validateState(x){
  x.chats.every(c=>c&&isString(c.id)&&isString(c.title)&&isString(c.source)&&Array.isArray(c.messages)&&c.messages.every(m=>m&&['user','assistant','note'].includes(m.role)&&isString(m.content)))&&
  x.skills.every(s=>s&&isString(s.id)&&isString(s.title)&&isString(s.content)&&isString(s.commit)&&isString(s.url)&&/^[a-f0-9]{40}$/.test(s.commit)&&s.url.startsWith('https://github.com/'));
  if(!ok||JSON.stringify(x).length>MAX_STATE)throw Error('Arşiv geçersiz veya 3 MB metin sınırını aşıyor.');
- return {version:1,chats:x.chats.map(c=>({id:c.id,title:c.title,source:c.source,messages:c.messages.map(m=>({role:m.role,content:m.content}))})),skills:x.skills.map(s=>({id:s.id,title:s.title,content:s.content,commit:s.commit,url:s.url}))};
+ return {version:1,chats:x.chats.map(c=>({id:c.id,...metadata(c.originalId,c.timestamp),title:c.title,source:c.source,messages:c.messages.map(m=>({role:m.role,content:m.content,...stamp(m.timestamp)}))})),skills:x.skills.map(s=>({id:s.id,title:s.title,content:s.content,commit:s.commit,url:s.url}))};
 }
 export function skillRef(url){
  const u=new URL(url);const parts=u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -81,7 +99,7 @@ export function chooseSkillFile(tree,skill){
  if(!found||found.size>128_000)throw Error('Benzersiz veya uygun boyutlu SKILL.md bulunamadı.');
  return found.path;
 }
-export const markdownFor=(c)=>'# '+c.title.replace(/[\r\n]/g,' ')+'\n\nKaynak: '+c.source.replace(/[\r\n]/g,' ')+'\n\n'+c.messages.map(m=>'## '+(m.role==='user'?'Kullanıcı':m.role==='assistant'?'Ajan':'Not')+'\n\n'+m.content.split(/\r?\n/).map(line=>'    '+line).join('\n')+'\n').join('\n');
+export const markdownFor=(c)=>'# '+c.title.replace(/[\r\n]/g,' ')+'\n\nKaynak: '+c.source.replace(/[\r\n]/g,' ')+(c.originalId?'\n\n    '+JSON.stringify([c.originalId,c.timestamp]):'')+'\n\n'+c.messages.map(m=>'## '+(m.role==='user'?'Kullanıcı':m.role==='assistant'?'Ajan':'Not')+(m.timestamp!=null?' · '+String(m.timestamp).replace(/[^0-9T:.+Z-]/g,''):'')+'\n\n'+m.content.split(/\r?\n/).map(line=>'    '+line).join('\n')+'\n').join('\n');
 
 export function parseChatGPTExport(text) {
  if(!isString(text)||text.length>MAX_FILE)throw Error('Dosya boyutu sınırı aşıldı.');
@@ -97,10 +115,21 @@ export function parseChatGPTExport(text) {
      seen.add(next);
      const item=map[next],m=item?.message,role=m?.author?.role;
      const content=Array.isArray(m?.content?.parts)?m.content.parts.filter(isString).join('\n'):'';
-     if(['user','assistant'].includes(role)&&m?.metadata?.is_visually_hidden_from_conversation!==true&&content.trim())messages.push({role,content});
+     if(['user','assistant'].includes(role)&&m?.metadata?.is_visually_hidden_from_conversation!==true&&content.trim())messages.push({role,content,...stamp(m.create_time)});
      next=item?.parent;
    }
-   if(messages.length)out.push({originalId:typeof c.id==='string'?c.id:typeof c.conversation_id==='string'?c.conversation_id:'',title:typeof c.title==='string'?c.title.slice(0,180):'ChatGPT sohbeti',source:'ChatGPT',messages:messages.reverse()});
+   if(messages.length)out.push({...stamp(c.create_time),originalId:typeof c.id==='string'?c.id:typeof c.conversation_id==='string'?c.conversation_id:'',title:typeof c.title==='string'?c.title.slice(0,180):'ChatGPT sohbeti',source:'ChatGPT',messages:messages.reverse()});
  }
  return out;
+}
+
+function stamp(timestamp){
+ return Number.isFinite(timestamp)||isString(timestamp)&&timestamp.length<=64?{timestamp}:{};
+}
+function metadata(originalId,time){
+ return {...stamp(time),...(isString(originalId)&&originalId?{originalId}:{})};
+}
+function message(role,parts,time){
+ const content=isString(parts)?parts:Array.isArray(parts)?parts.filter(p=>['text','input_text','output_text'].includes(p?.type)&&isString(p.text)&&!p.synthetic&&!p.ignored).map(p=>p.text).join('\n'):'';
+ return {role,content,...stamp(time)};
 }

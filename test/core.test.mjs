@@ -45,3 +45,27 @@ test('local app serves UI assets and rejects cross-site fetch and other paths',a
  assert.equal((await fetch(base,{headers:{'Sec-Fetch-Site':'cross-site'}})).status,403);
  assert.equal((await fetch(base+'/.env')).status,404);
 });
+
+import {validateState} from '../public/core.mjs';
+import {profileFiles,install} from '../public/project.mjs';
+test('off has no files, conflicts never open a writable stream',async()=>{
+ assert.deepEqual(profileFiles({on:false}),[]);
+ const root={getDirectoryHandle:async()=>root,getFileHandle:async()=>({getFile:async()=>({text:async()=>'original'})})};
+ await assert.rejects(install(root,profileFiles({on:true,id:'hyper'})),/korunuyor/);
+});
+const part={type:'text',text:'ok'};
+const fixtures=[
+ ['Codex',[{type:'session_meta',payload:{id:'a'}},{type:'response_item',timestamp:11,payload:{type:'message',role:'user',content:[{...part,type:'input_text'}]}}]],
+ ['Claude Code',[{sessionId:'a',message:{role:'user',content:[part]},timestamp:11}]],
+ ['Gemini CLI',{sessionId:'a',messages:[{type:'gemini',content:'ok',timestamp:11}]}],
+ ['OpenCode',{info:{id:'a'},messages:[{info:{role:'user',time:{created:11}},parts:[part]}]}]
+];
+for(const [provider,data] of fixtures)test(provider+' preserves metadata and text',()=>{
+ const lines=Array.isArray(data);
+ const input=lines?data.map(v=>JSON.stringify(v)).join('\n'):JSON.stringify(data);
+ const chat=parseConversation(input,'key','unknown',lines?'x.jsonl':'x.json');
+ const [saved]=validateState({version:1,chats:[chat],skills:[]}).chats;
+ assert.equal(saved.source,provider);
+ assert.equal(saved.originalId,'a');
+ assert.deepEqual(saved.messages,[{role:provider==='Gemini CLI'?'assistant':'user',content:'ok',timestamp:11}]);
+});

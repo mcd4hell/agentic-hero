@@ -25,6 +25,11 @@ try:
     click('approveImport')
     page.wait_for_selector('#chatList button')
     page.locator('#chatList button').first.click()
+    page.set_input_files('#importFiles',fixture)
+    click('selectAll')
+    click('approveImport')
+    page.wait_for_selector('#report:text("Yinelenen")')
+    assert page.inner_text('#chatCount')=='1'
     click('heroToggle')
     page.fill('#task','CSS bug')
     click('installSkills')
@@ -37,8 +42,12 @@ try:
     click('undoProfile')
     page.wait_for_function("() => document.querySelector('#undoProfile').disabled")
     assert page.evaluate("async()=>!(await Array.fromAsync((await showDirectoryPicker()).keys())).includes('AGENTS.md')")
+    page.evaluate("()=>{window.showDirectoryPicker=async()=>{throw new DOMException('denied','NotAllowedError')}}")
+    click('pickVault')
+    assert 'İzin reddedildi' in page.inner_text('#status')
     print('PASS',errors)
     assert not errors
     b.close()
 finally:
  server.terminate()
+
