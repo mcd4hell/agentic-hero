@@ -84,7 +84,7 @@ export function validateState(x){
  x.chats.every(c=>c&&isString(c.id)&&isString(c.title)&&isString(c.source)&&Array.isArray(c.messages)&&c.messages.every(m=>m&&['user','assistant','note'].includes(m.role)&&isString(m.content)))&&
  x.skills.every(s=>s&&isString(s.id)&&isString(s.title)&&isString(s.content)&&isString(s.commit)&&isString(s.url)&&/^[a-f0-9]{40}$/.test(s.commit)&&s.url.startsWith('https://github.com/'));
  if(!ok||JSON.stringify(x).length>MAX_STATE)throw Error('Arşiv geçersiz veya 3 MB metin sınırını aşıyor.');
- return {version:1,chats:x.chats.map(c=>({id:c.id,...metadata(c.originalId,c.timestamp),title:c.title,source:c.source,messages:c.messages.map(m=>({role:m.role,content:m.content,...stamp(m.timestamp)}))})),skills:x.skills.map(s=>({id:s.id,title:s.title,content:s.content,commit:s.commit,url:s.url}))};
+ return {version:1,chats:x.chats.map(c=>({id:c.id,...metadata(c.originalId,c.timestamp),title:c.title,source:c.source,messages:c.messages.map(m=>({role:m.role,content:m.content,...stamp(m.timestamp)}))})),skills:x.skills.map(s=>({id:s.id,title:s.title,content:s.content,commit:s.commit,url:s.url,...(isString(s.details)?{details:s.details}:{})}))};
 }
 export function skillRef(url){
  const u=new URL(url);const parts=u.pathname.split('/').filter(Boolean).map(decodeURIComponent);

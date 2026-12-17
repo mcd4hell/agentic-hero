@@ -32,6 +32,14 @@ try:
     assert page.inner_text('#chatCount')=='1'
     click('heroToggle')
     page.fill('#task','CSS bug')
+    page.locator('#team > summary').click()
+    click('reviewJob')
+    click('testJob')
+    click('runTeam')
+    page.wait_for_function("() => document.querySelector('#results').textContent.split('geçti').length===3")
+    click('runTeam')
+    click('stopTeam')
+    assert 'İptal' in page.inner_text('#results')
     click('installSkills')
     page.wait_for_function("() => document.querySelector('#status').textContent.includes('Profil yazıldı')")
     assert page.evaluate("""async()=> (await (await (await showDirectoryPicker()).getFileHandle('AGENTS.md')).getFile()).text()""").find('hero-design')>=0
@@ -42,9 +50,41 @@ try:
     click('undoProfile')
     page.wait_for_function("() => document.querySelector('#undoProfile').disabled")
     assert page.evaluate("async()=>!(await Array.fromAsync((await showDirectoryPicker()).keys())).includes('AGENTS.md')")
+    sha='a'*40
+    def github(route):
+        url=route.request.url
+        if 'raw.githubusercontent' in url:
+            route.fulfill(body='---\nname: example\ndescription: Sample\n---\n'+sha,headers={'access-control-allow-origin':'*'})
+        elif 'commits/HEAD' in url:
+            route.fulfill(json={'sha':sha,'commit':{'tree':{'sha':sha}}},headers={'access-control-allow-origin':'*'})
+        else:
+            route.fulfill(json={'tree':[{'path':'example/SKILL.md','type':'blob'},{'path':'LICENSE','type':'blob'}]},headers={'access-control-allow-origin':'*'})
+    page.route('https://api.github.com/**',github)
+    page.route('https://raw.githubusercontent.com/**',github)
+    page.fill('#skillUrl','https://skills.sh/demo/repo/example')
+    for sha in ['a'*40,'b'*40]:
+        click('fetchSkill')
+        click('keepSkill')
+        click('applySkill')
+        page.wait_for_function("() => document.querySelector('#status').textContent.includes('SKILL.md eklendi')")
+        click('removeSkill')
+        page.wait_for_function("() => document.querySelector('#status').textContent.includes('Sürüm kaldırıldı')")
+    page.locator('#skillList button').first.click()
+    click('applySkill')
+    page.wait_for_function("() => document.querySelector('#status').textContent.includes('SKILL.md eklendi')")
+    assert page.inner_text('#skillPreview').endswith('a'*40)
     page.evaluate("()=>{window.showDirectoryPicker=async()=>{throw new DOMException('denied','NotAllowedError')}}")
     click('pickVault')
     assert 'İzin reddedildi' in page.inner_text('#status')
+    page.reload()
+    page.keyboard.press('Tab')
+    assert page.evaluate("document.activeElement.matches('.brand')")
+    assert page.evaluate("getComputedStyle(document.documentElement).scrollBehavior")=='auto'
+    for width in [1280,720,375,320]:
+        page.set_viewport_size(dict(width=width,height=900))
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+        if os.getenv('AV_SHOTS'):
+            page.screenshot(path=os.path.join(os.environ['TEMP'],f'av-{width}.png'))
     print('PASS',errors)
     assert not errors
     b.close()
