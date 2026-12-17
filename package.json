@@ -1,0 +1,1 @@
+{"name":"agent-vault","version":"0.1.0","private":true,"type":"module","license":"MIT","scripts":{"start":"node server.mjs","test":"node --test","build:parser":"rolldown vendor-entry.mjs -p browser -f esm -m -o public/parser.mjs"},"dependencies":{"agent-session-format":"0.8.0","zod":"4.4.3"},"devDependencies":{"rolldown":"1.2.19"}}
