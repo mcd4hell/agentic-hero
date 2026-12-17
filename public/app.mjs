@@ -1,5 +1,6 @@
+import {writeNew,install,undo,profileFiles} from './project.mjs';
 import {MAX_STATE,MAX_FILE,sourceFor,parseConversation,parseChatGPTExport,digest,encryptState,decryptState,validateState,skillRef,chooseSkillFile,markdownFor} from './core.mjs';
-import {heroRules,selectSkills,skillText} from './hero.mjs';
+import {heroRules} from './hero.mjs';
 const $=(id)=>document.getElementById(id);
 const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const empty=()=>({version:1,chats:[],skills:[]});
@@ -16,12 +17,6 @@ function download(name,data,mime='text/plain'){
 }
 function suffix(){return new Date().toISOString().replaceAll(':','-').replaceAll('.','-')+'-'+crypto.randomUUID().slice(0,8);}
 async function directory(mode){if(typeof showDirectoryPicker!=='function')throw Error('Klasör erişimi için Chrome veya Edge kullan. Dosya seçme ve indirme yine kullanılabilir.');return showDirectoryPicker({mode});}
-async function write(dir,name,text){const handle=await dir.getFileHandle(name,{create:true});const stream=await handle.createWritable();try{await stream.write(text);await stream.close();}catch(e){await stream.abort().catch(()=>{});throw e;}}
-async function writeNew(dir,name,text){
- try{await dir.getFileHandle(name);throw Error('Dosya zaten var; üzerine yazılmadı.');}
- catch(e){if(e.name!=='NotFoundError')throw e;}
- return write(dir,name,text);
-}
 function stage(files){
  candidate=[];let skipped=0;
  for(const f of files){
@@ -109,7 +104,7 @@ action('pickVault',async()=>{
  }say(n+' Markdown notu listelendi.');
 });
 action('openObsidian',()=>{if(vault)location.href='obsidian://open?vault='+encodeURIComponent(vault.name);});
-action('saveToVault',async()=>{const c=selectedChat();const d=await directory('readwrite');if(!confirm('Sohbetin kopyası seçtiğin klasörde yeni bir Markdown notu olarak oluşturulsun mu?'))return;const sub=await d.getDirectoryHandle('Agent Vault',{create:true});const name='Sohbet-'+suffix()+'.md';await writeNew(sub,name,markdownFor(c));say('Vault’a yeni not yazıldı: '+name);});
+action('saveToVault',async()=>{const c=selectedChat();const d=await vaultTarget();if(!confirm(d.name+' · Sohbetin kopyası seçtiğin klasörde yeni bir Markdown notu olarak oluşturulsun mu?'))return;const sub=await d.getDirectoryHandle('Agent Vault',{create:true});const name='Sohbet-'+suffix()+'.md';await writeNew(sub,name,markdownFor(c));say('Vault’a yeni not yazıldı: '+name);});
 const refreshHero=()=>{
  $('heroToggle').setAttribute('aria-pressed',String(heroOn));$('heroToggle').textContent=heroOn?'AgenticHero’yu kapat':'AgenticHero’yu aç';
  $('heroState').textContent=heroOn?'AÇIK · '+$('model').value:'KAPALI';
@@ -119,13 +114,32 @@ const refreshHero=()=>{
 action('heroToggle',()=>{heroOn=!heroOn;refreshHero();});
 $('model').addEventListener('change',refreshHero);$('profile').addEventListener('change',refreshHero);$('task').addEventListener('input',refreshHero);
 action('copyRules',async()=>{if(!heroOn)return;await navigator.clipboard.writeText( $('rules').textContent );say('Kurallar kopyalandı. OpenCode sohbetine yapıştırabilirsin.');});
+const receiptKey='av-installed';
+function installed(){
+ const receipt=JSON.parse(localStorage.getItem(receiptKey)||'null');
+ $('undoProfile').disabled=!receipt;
+ $('projectState').textContent=receipt?'Kalıcı profil kaydı · '+receipt.name+' / '+receipt.id+' · Kapatmak için geri al.':'Bu tarayıcıda kurulum kaydı yok.';
+ return receipt;
+}
+installed();
 action('installSkills',async()=>{
- if(!heroOn)return;
- const ids=selectSkills($('profile').value,$('task').value);const d=await directory('readwrite');
- if(!confirm(ids.length+' özgün AgenticHero metin skill’i bu projenin .opencode/skills klasörüne eklensin mi? Var olan dosyalar korunacak.'))return;
- const oc=await d.getDirectoryHandle('.opencode',{create:true});const base=await oc.getDirectoryHandle('skills',{create:true});let n=0;
- for(const id of ids){const dir=await base.getDirectoryHandle(id,{create:true});try{await writeNew(dir,'SKILL.md',skillText(id));n++;}catch(e){if(e.message!=='Dosya zaten var; üzerine yazılmadı.')throw e;}}
- say(n+' yeni skill yazıldı; '+(ids.length-n)+' mevcut dosya korundu. OpenCode’da kuralları kullanmak için metni yeni sohbete yapıştır.');
+ if(!heroOn||installed())throw Error('Önce mevcut kurulumu geri al.');
+ const id=$('profile').value, files=profileFiles({id,on:true,task:$('task').value});
+ const d=await directory('readwrite');
+ if(!confirm(d.name+' içinde yeni dosyalar oluşturulsun mu? Görev metni de AGENTS.md içinde kalır. Yeni oturum için OpenCode’u burada yeniden aç.\n'+files.map(([p])=>p).join('\n')))return;
+ await install(d,files,paths=>{
+  if(Object.keys(paths).length)localStorage.setItem(receiptKey,JSON.stringify({name:d.name,id,paths}));
+  else localStorage.removeItem(receiptKey);
+  installed();
+ });
+ say('Profil yazıldı. Proje kökünde yeni OpenCode oturumu aç.');
+});
+action('undoProfile',async()=>{
+ const r=installed();if(!r)return;
+ const d=await directory('readwrite');
+ if(d.name!==r.name)throw Error('Kurulum klasörünü seç.');
+ if(!confirm(d.name+' içinde değişmemiş profil dosyaları silinsin mi?\n'+Object.keys(r.paths).join('\n')))return;
+ await undo(d,r.paths);localStorage.removeItem(receiptKey);installed();heroOn=false;refreshHero();say('Profil geri alındı.');
 });
 async function upstream(url,cap){
  const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
@@ -163,3 +177,16 @@ $('backupFile').addEventListener('change',async e=>{const f=e.target.files[0];if
  save({version:1,chats:[...chats.values()],skills:[...stored.values()]});$('password').value='';say('Şifreli yedek arşivle birleştirildi.');
  }catch(e){say(e.message,true);}finally{busy=false;}});
 refreshHero();render();
+
+async function vaultTarget(){
+ if(!vault)return directory('readwrite');
+ if(await vault.requestPermission({mode:'readwrite'})!=='granted')throw new DOMException('Vault','NotAllowedError');
+ return vault;
+}
+action('projectNote',async()=>{
+ const text=$('note').value.trim();if(!text)throw Error('Kısa not yaz.');
+ const d=await vaultTarget();
+ if(!confirm(d.name+' / Agent Vault içine yeni not yazılsın mı?'))return;
+ await writeNew(await d.getDirectoryHandle('Agent Vault',{create:true}),'Proje-'+suffix()+'.md',markdownFor({title:'Proje notu',source:'Agent Vault',messages:[{role:'note',content:text}]}));
+ $('note').value='';say('Proje notu yazıldı.');
+});

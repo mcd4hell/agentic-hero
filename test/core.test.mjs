@@ -19,7 +19,7 @@ test('ChatGPT branch excludes hidden and abandoned nodes',()=>{
 });
 test('hero mode stays inert when off and picks skill for actual task',()=>{
  assert.equal(heroRules({id:'hyper',on:false,task:'ui bug'}),'');
- assert.deepEqual(selectSkills('hyper','ui bug'),['hero-scope','hero-verify','hero-debug','hero-design']);
+ assert.deepEqual(selectSkills('hyper','ui bug'),['hero-scope','hero-verify','hero-plan','hero-debug','hero-design']);
  assert.deepEqual(selectSkills('focused','ui bug'),['hero-scope','hero-verify']);
  assert.match(skillText('hero-verify'),/^---\nname: hero-verify/);
  assert.doesNotMatch(heroRules({id:'review',on:true}),/read-only checks \(scope or review\)/);

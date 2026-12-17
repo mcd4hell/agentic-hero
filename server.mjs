@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 export function createApp(){
-  const assets = new Map([['/', ['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/hero.mjs',['hero.mjs','text/javascript']],['/core.mjs',['core.mjs','text/javascript']],['/parser.mjs',['parser.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
+  const assets = new Map([["/project.mjs",["project.mjs","text/javascript"]],['/', ['index.html','text/html']],['/app.mjs',['app.mjs','text/javascript']],['/hero.mjs',['hero.mjs','text/javascript']],['/core.mjs',['core.mjs','text/javascript']],['/parser.mjs',['parser.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
   return createServer(async (req,res)=>{
     const permitted = ['127.0.0.1:'+res.socket.localPort, 'localhost:'+res.socket.localPort];
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
