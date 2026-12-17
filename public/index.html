@@ -6,7 +6,7 @@
 <div id="status" class="status" role="status">Hazır · İçerik yalnızca seçimin ve onayınla okunur.</div>
 <section class="glass panel" aria-labelledby="profileTitle"><div class="head"><div><small>01 / OPEN­CODE</small><h2 id="profileTitle">Çalışma profili</h2></div><span class="pill" id="heroState">KAPALI</span></div>
 <div class="row"><label class="field">Model etiketi<select id="model"><option>DeepSeek V4.1 Flash</option><option>DeepSeek V4.1</option><option>Başka model</option></select></label><label class="field">Profil<select id="profile"><option value="hyper">Hyper • çok aşamalı</option><option value="focused">Focus • dar değişiklik</option><option value="review">Review • gözden geçirme</option></select></label></div>
-<p>Düğme önizlemeyi açıp kapatır. Projeye uygula, yeni OpenCode oturumları için AGENTS.md ve skill dosyalarını oluşturur. Mevcut dosyalar korunur.</p>
+<p>Aç düğmesi önizlemeyi hazırlar. Profil kuruluysa kapatmak için aynı klasörü seçip geri almayı onayla. Projeye uygula, yeni OpenCode oturumları için AGENTS.md ve skill dosyalarını oluşturur. Mevcut dosyalar korunur. Önizlemedeki değişiklikler kurulu profili değiştirmez.</p>
 <label class="field">Görev (kurulumda AGENTS.md dosyasına yazılır)<textarea id="task" rows="2" maxlength="4000" placeholder="Örn. Tablodaki filtreyi düzelt, küçük regresyon testi ekle"></textarea></label><pre id="rules" tabindex="0"></pre>
 <div class="row"><button id="copyRules" class="primary">Kuralları kopyala</button><button id="installSkills">Profili projeye uygula</button><button id="undoProfile">Kurulumu geri al</button></div><p id="projectState"></p></section>
 <details class="glass panel" id="team">

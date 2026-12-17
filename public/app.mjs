@@ -17,7 +17,7 @@ const action=(id,fn)=>{$(id).addEventListener('click',async()=>{if(busy)return;b
  const pending=fn();
  if(pending instanceof Promise){
   const before=$('status').textContent;
-  const timer=setTimeout(()=>say('İşlem sürüyor…'),350);
+  const timer=setTimeout(()=>{if($('status').textContent===before)say('İşlem sürüyor…');},350);
   try{await pending;if($('status').textContent==='İşlem sürüyor…')say(before);}
   finally{clearTimeout(timer);}
  }
@@ -121,9 +121,13 @@ const refreshHero=()=>{
  document.querySelectorAll('.badge').forEach((el,i)=>el.classList.toggle('active',heroOn&&i===$('profile').selectedIndex));
  $('heroState').textContent=heroOn?'Önizleme · '+$('model').value:'Önizleme kapalı';
  $('rules').textContent=heroRules({id:$('profile').value,on:heroOn,task:$('task').value})||'AgenticHero kapalı. Seçili model için ek kural uygulanmıyor.';
- $('copyRules').disabled=$('installSkills').disabled=!heroOn;
+ $('copyRules').disabled=!heroOn;
+ $('installSkills').disabled=!heroOn||!!installed();
 };
-action('heroToggle',()=>{heroOn=!heroOn;refreshHero();});
+action('heroToggle',()=>{
+ if(heroOn&&installed())return removeProfile();
+ heroOn=!heroOn;refreshHero();
+});
 $('model').addEventListener('change',refreshHero);$('profile').addEventListener('change',refreshHero);$('task').addEventListener('input',refreshHero);
 action('copyRules',async()=>{if(!heroOn)return;await navigator.clipboard.writeText( $('rules').textContent );say('Kurallar kopyalandı. OpenCode sohbetine yapıştırabilirsin.');});
 const receiptKey='av-installed';
@@ -133,7 +137,11 @@ function installed(){
  $('projectState').textContent=receipt?'Kalıcı profil kaydı · '+receipt.name+' / '+receipt.id+' · Kapatmak için geri al.':'Bu tarayıcıda kurulum kaydı yok.';
  return receipt;
 }
-installed();
+const previous=installed();
+if(previous){
+ heroOn=true;
+ $('profile').value=previous.id;
+}
 action('installSkills',async()=>{
  if(!heroOn||installed())throw Error('Önce mevcut kurulumu geri al.');
  const id=$('profile').value, files=profileFiles({id,on:true,task:$('task').value});
@@ -144,15 +152,16 @@ action('installSkills',async()=>{
   else localStorage.removeItem(receiptKey);
   installed();
  });
- say('Profil yazıldı. Proje kökünde yeni OpenCode oturumu aç.');
+ refreshHero();say('Profil yazıldı. Proje kökünde yeni OpenCode oturumu aç.');
 });
-action('undoProfile',async()=>{
+async function removeProfile(){
  const r=installed();if(!r)return;
  const d=await directory('readwrite');
  if(d.name!==r.name)throw Error('Kurulum klasörünü seç.');
  if(!confirm(d.name+' içinde değişmemiş profil dosyaları silinsin mi?\n'+Object.keys(r.paths).join('\n')))return;
  await undo(d,r.paths);localStorage.removeItem(receiptKey);installed();heroOn=false;refreshHero();say('Profil geri alındı.');
-});
+}
+action('undoProfile',removeProfile);
 async function upstream(url,cap){
  const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
  if(!res.ok||!res.body)throw Error('GitHub kaynak hatası (HTTP '+res.status+').');

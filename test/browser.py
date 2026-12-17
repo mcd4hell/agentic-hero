@@ -37,8 +37,7 @@ try:
     click('testJob')
     click('runTeam')
     page.wait_for_function("() => document.querySelector('#results').textContent.split('geçti').length===3")
-    click('runTeam')
-    click('stopTeam')
+    page.evaluate("()=>{document.querySelector('#runTeam').click(); document.querySelector('#stopTeam').click()}")
     assert 'İptal' in page.inner_text('#results')
     click('installSkills')
     page.wait_for_function("() => document.querySelector('#status').textContent.includes('Profil yazıldı')")
@@ -47,7 +46,9 @@ try:
     click('saveToVault')
     page.wait_for_function("() => document.querySelector('#status').textContent.includes('yeni not')")
     assert page.evaluate("""async()=>{for await(const f of (await (await showDirectoryPicker()).getDirectoryHandle('Agent Vault')).values())return (await f.getFile()).text()}""").find('synthetic')>=0
-    click('undoProfile')
+    page.reload()
+    assert page.get_attribute('#heroToggle','aria-pressed')=='true'
+    click('heroToggle')
     page.wait_for_function("() => document.querySelector('#undoProfile').disabled")
     assert page.evaluate("async()=>!(await Array.fromAsync((await showDirectoryPicker()).keys())).includes('AGENTS.md')")
     sha='a'*40

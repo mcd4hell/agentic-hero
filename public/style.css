@@ -46,3 +46,4 @@ summary{cursor:pointer;font-size:1.1rem;font-weight:600}
 .status:not([data-error]){position:static}
 .status[data-error]{position:fixed;top:auto;bottom:12px;left:50%;transform:translateX(-50%);width:min(90%,670px);box-shadow:0 10px 30px #000a;pointer-events:none}
 body{padding-bottom:70px}
+.intro h1{line-height:1.2;margin:10px 0 8px}
